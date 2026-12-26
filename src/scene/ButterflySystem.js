@@ -8,7 +8,7 @@ import {
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
-function evalFlightPos(id, t, out) {
+export function evalFlightPos(id, t, out) {
   if (id === 0) {
     // Upper-left / crown negative space above and beside tall center tulip
     const a = t * 0.24 + 2.35;

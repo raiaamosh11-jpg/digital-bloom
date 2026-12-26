@@ -5,6 +5,7 @@ import { TouchController } from '../interaction/TouchController.js';
 import { showWebGLFallback } from '../utils/webglFallback.js';
 import { BouquetSystem } from './BouquetSystem.js';
 import { ButterflySystem } from './ButterflySystem.js';
+import { ButterflyTrailSystem } from './ButterflyTrailSystem.js';
 
 const REVEAL_DELAY_SECONDS = 0.08;
 const REVEAL_DURATION_SECONDS = 1.8;
@@ -17,7 +18,7 @@ const CAMERA_FOV = 38;
 
 /**
  * Main scene orchestrator for Digital Bloom Phase 02.
- * Pure #000000 void, 4 GPU-instanced draw calls (tulip bouquet + 3 character butterflies),
+ * Pure #000000 void, 5 GPU-instanced draw calls (tulip bouquet + 3 character butterflies + sparkle trails),
  * ~10% soft optical aura, living harmonic motion, multi-angle touch, and subtle tap scatter.
  */
 export class DigitalBloomExperience {
@@ -47,8 +48,10 @@ export class DigitalBloomExperience {
     this.atlas = createGlyphAtlas(this.profile.atlasSize);
     this.bouquet = new BouquetSystem(this.profile, this.atlas);
     this.butterflies = new ButterflySystem(this.profile, this.atlas);
+    this.trails = new ButterflyTrailSystem(this.profile, this.atlas);
     this.scene.add(this.bouquet.group);
     this.scene.add(this.butterflies.group);
+    this.scene.add(this.trails.group);
 
     this.elapsedTime = 0;
     this.revealProgress = 0;
@@ -266,6 +269,7 @@ export class DigitalBloomExperience {
     const floatY = Math.sin(this.elapsedTime * 0.52) * 0.028;
     this.bouquet.group.position.y = floatY;
     this.butterflies.group.position.y = floatY;
+    this.trails.group.position.y = floatY;
 
     this.controls.update(dt);
     this._updateCameraPosition();
@@ -275,6 +279,7 @@ export class DigitalBloomExperience {
     this.uniformState.scatterPhase = this.scatterPhase;
     this.bouquet.updateUniforms(this.uniformState);
     this.butterflies.update(this.uniformState);
+    this.trails.update(this.uniformState);
 
     this.renderer.render(this.scene, this.camera);
 
@@ -296,6 +301,7 @@ export class DigitalBloomExperience {
     this.controls.dispose();
     this.bouquet.dispose();
     this.butterflies.dispose();
+    this.trails.dispose();
     this.atlas.dispose();
     this.renderer.dispose();
   }
