@@ -1,37 +1,34 @@
 /**
- * Hardware-adaptive quality tiers tuned primarily for the Samsung Galaxy A16
- * (Mali-G57 MC2 class mobile GPU, 360x800 to 412x915 portrait CSS viewport).
+ * Hardware-adaptive quality tiers tuned for Phase 02 (3 hero tulips + 5 sweeping leaves)
+ * with primary target Samsung Galaxy A16 (Mali-G57 MC2, 360x800 to 412x915 portrait).
  */
 
 const PROFILES = {
   low: {
     tier: 'low',
     maxDpr: 1.0,
-    tulipCount: 5,
-    leafCount: 6,
-    solidGlyphBudget: 3200,
-    auraGlyphBudget: 550,
-    ambientDustCount: 60,
+    tulipCount: 3,
+    leafCount: 5,
+    solidGlyphBudget: 4400,
+    auraGlyphBudget: 320,
     atlasSize: 512,
   },
   mobile: {
     tier: 'mobile',
-    maxDpr: 1.35,
-    tulipCount: 5,
-    leafCount: 6,
-    solidGlyphBudget: 5400,
-    auraGlyphBudget: 950,
-    ambientDustCount: 90,
+    maxDpr: 1.4,
+    tulipCount: 3,
+    leafCount: 5,
+    solidGlyphBudget: 5600,
+    auraGlyphBudget: 420,
     atlasSize: 512,
   },
   high: {
     tier: 'high',
-    maxDpr: 1.5,
-    tulipCount: 5,
-    leafCount: 6,
+    maxDpr: 1.6,
+    tulipCount: 3,
+    leafCount: 5,
     solidGlyphBudget: 7400,
-    auraGlyphBudget: 1250,
-    ambientDustCount: 110,
+    auraGlyphBudget: 520,
     atlasSize: 512,
   },
 };
@@ -96,16 +93,16 @@ export function detectQualityProfile() {
 }
 
 /**
- * Fast time-window governor thresholds for preventing lag and thermal throttling
- * on mobile and software GPUs.
+ * Fast time-window governor thresholds for preventing thermal throttling
+ * on mobile and software GPUs while protecting tulip silhouette density.
  */
 export const GOVERNOR_CONFIG = {
-  warmupSeconds: 0.9,
-  sampleWindowSeconds: 0.6,
-  minComfortFps: 40,
-  criticalFps: 28,
+  warmupSeconds: 1.0,
+  sampleWindowSeconds: 0.65,
+  minComfortFps: 38,
+  criticalFps: 26,
   fallbackDpr: 1.0,
-  stage2Density: 0.68,
-  stage3Density: 0.45,
-  cooldownSeconds: 0.8,
+  stage2Density: 0.72,
+  stage3Density: 0.52,
+  cooldownSeconds: 0.9,
 };

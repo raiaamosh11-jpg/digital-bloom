@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import {
   evaluateLeafPoint,
+  evaluateLeafWidthFactor,
+  evaluatePetalHalfAngle,
   evaluatePetalPoint,
   sampleTulipStamens,
 } from './TulipMathematics.js';
 
 /**
- * Deterministic PRNG for repeatable, handcrafted bouquet composition.
+ * Deterministic PRNG for repeatable, handcrafted studio composition.
  */
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -20,24 +22,9 @@ function mulberry32(seed) {
 }
 
 /**
- * Low-discrepancy Halton sequence helper for natural, non-grid surface coverage.
- */
-function halton(index, base) {
-  let f = 1;
-  let r = 0;
-  let i = index;
-  while (i > 0) {
-    f /= base;
-    r += f * (i % base);
-    i = Math.floor(i / base);
-  }
-  return r;
-}
-
-/**
- * Converts a petal/leaf/stem sample list into tightly packed GPU attribute arrays
- * with a deterministic Fisher-Yates shuffle so scaling `instanceCount` uniformly
- * thins density across the entire sculpture with zero structural gaps.
+ * Packs botanical instances into tightly aligned GPU attribute buffers
+ * with a deterministic Fisher-Yates shuffle so runtime density scaling
+ * thins every petal, stem, and leaf uniformly with zero holes.
  */
 function packInstances(items, rng) {
   const count = items.length;
@@ -103,29 +90,55 @@ function pickGlyphIndex(band, rng) {
 }
 
 /**
- * Hand-tuned 5-tulip 360° florist's spiral bouquet layout:
- * 1 tall central crown bloom + 4 well-separated outer goblets leaving crisp
- * #000000 negative space around every tulip silhouette.
+ * Three-flower Ikebana composition (Shin, Soe, Hikae) forming an asymmetric
+ * 3D triangle with unmistakable separation throughout all 360° of rotation.
  */
-function createTulipConfigs(tulipCount = 5) {
-  const configs5 = [
-    { id: 0, az: 0.18, radius: 0.12, headY: 1.24, baseR: 0.24, baseY: -2.02, height: 0.86, maxR: 0.31, openness: 0.28 },
-    { id: 1, az: 5.32, radius: 0.72, headY: 0.90, baseR: 0.33, baseY: -1.94, height: 0.81, maxR: 0.29, openness: 0.36 },
-    { id: 2, az: 2.28, radius: 0.70, headY: 0.82, baseR: 0.32, baseY: -1.90, height: 0.80, maxR: 0.29, openness: 0.34 },
-    { id: 3, az: 1.22, radius: 0.64, headY: 0.46, baseR: 0.30, baseY: -1.84, height: 0.77, maxR: 0.28, openness: 0.44 },
-    { id: 4, az: 3.92, radius: 0.66, headY: 0.54, baseR: 0.31, baseY: -1.88, height: 0.78, maxR: 0.27, openness: 0.24 },
+function createTulipConfigs() {
+  return [
+    {
+      // Tall center-back crown tulip (Shin) reaching y ≈ +1.99
+      id: 0,
+      p0: new THREE.Vector3(-0.10, -2.02, -0.06),
+      p1: new THREE.Vector3(-0.02, -1.08, -0.04),
+      p2: new THREE.Vector3(0.02, 0.05, -0.06),
+      p3: new THREE.Vector3(0.04, 1.04, -0.08),
+      height: 0.96,
+      maxR: 0.34,
+      openness: 0.44,
+    },
+    {
+      // Mid-height left-forward arching tulip (Soe) reaching y ≈ +1.37
+      id: 1,
+      p0: new THREE.Vector3(0.20, -1.98, -0.14),
+      p1: new THREE.Vector3(-0.07, -1.08, 0.05),
+      p2: new THREE.Vector3(-0.34, -0.16, 0.18),
+      p3: new THREE.Vector3(-0.56, 0.52, 0.26),
+      height: 0.90,
+      maxR: 0.32,
+      openness: 0.52,
+    },
+    {
+      // Lower right-side sculpted tulip (Hikae) reaching y ≈ +1.03
+      id: 2,
+      p0: new THREE.Vector3(-0.18, -1.95, 0.15),
+      p1: new THREE.Vector3(0.08, -1.10, -0.03),
+      p2: new THREE.Vector3(0.35, -0.34, -0.14),
+      p3: new THREE.Vector3(0.58, 0.22, -0.22),
+      height: 0.86,
+      maxR: 0.31,
+      openness: 0.38,
+    },
   ];
-
-  return configs5.slice(0, tulipCount);
 }
 
 /**
- * Generates both the sculptural body glyph dataset (alpha-cutout depth-written)
- * and the delicate floating rim aura glyph dataset (additive soft-magenta halo).
+ * Generates the sculptural body glyph dataset (staggered botanical lattice,
+ * dedicated razor-sharp petal contours, continuous helical stems, 5 sweeping leaves)
+ * and the delicate cluster-glow aura dataset (restricted to brightest upper crests).
  */
 export function buildBouquetData(profile) {
-  const rng = mulberry32(20261225);
-  const tulipConfigs = createTulipConfigs(profile.tulipCount);
+  const rng = mulberry32(20261226);
+  const tulipConfigs = createTulipConfigs();
 
   const solidItems = [];
   const auraItems = [];
@@ -133,27 +146,31 @@ export function buildBouquetData(profile) {
   const solidBudget = profile.solidGlyphBudget;
   const auraBudget = profile.auraGlyphBudget;
 
-  const cDeepCrimson = new THREE.Color('#6e0724');
-  const cMidCrimson = new THREE.Color('#be1544');
-  const cRosePink = new THREE.Color('#ef3c78');
-  const cSoftMagenta = new THREE.Color('#ff72b0');
-  const cBlushHighlight = new THREE.Color('#ffd0e8');
-  const cStamenCore = new THREE.Color('#ffdce9');
-  const cStamenAnther = new THREE.Color('#ff96c4');
+  // Refined delicate studio palette (stored in linear space by Three.js r188)
+  const cDeepCrimson = new THREE.Color('#5a0821');
+  const cMidCrimson = new THREE.Color('#9c173d');
+  const cDeepRose = new THREE.Color('#cc2d60');
+  const cLuminousPink = new THREE.Color('#ec6996');
+  const cSoftPink = new THREE.Color('#f59bbd');
+  const cPaleHighlight = new THREE.Color('#fcd8e6');
 
-  const cStemDark = new THREE.Color('#163829');
-  const cStemMid = new THREE.Color('#357254');
-  const cStemTipBounce = new THREE.Color('#7d4860');
-  const cLeafDark = new THREE.Color('#143325');
-  const cLeafMid = new THREE.Color('#316b4e');
-  const cLeafEdge = new THREE.Color('#5da17d');
-  const cLeafRoseKiss = new THREE.Color('#914d6a');
+  const cStamenFilament = new THREE.Color('#c74470');
+  const cStamenTip = new THREE.Color('#f9cfe0');
+
+  // Pure botanical greens (continuous muted emerald reading crisply against #000000)
+  const cStemDark = new THREE.Color('#113322');
+  const cStemMid = new THREE.Color('#2c7453');
+  const cStemUpper = new THREE.Color('#42916c');
+  const cLeafDark = new THREE.Color('#0f2e1f');
+  const cLeafDeep = new THREE.Color('#1b4a34');
+  const cLeafEmerald = new THREE.Color('#2a6c4e');
+  const cLeafSageEdge = new THREE.Color('#5a9f7d');
 
   const tempColor = new THREE.Color();
   const upAxis = new THREE.Vector3(0, 1, 0);
 
-  // Per-part budgets weighted toward petals and stems for unmistakable silhouettes
-  const petalSolidTotal = Math.floor(solidBudget * 0.68);
+  // Per-part budgets: 66% petals, 4% stamens, 12% stems, 18% sweeping leaves
+  const petalSolidTotal = Math.floor(solidBudget * 0.66);
   const stamenSolidTotal = Math.floor(solidBudget * 0.04);
   const stemSolidTotal = Math.floor(solidBudget * 0.12);
   const leafSolidTotal = solidBudget - petalSolidTotal - stamenSolidTotal - stemSolidTotal;
@@ -163,92 +180,79 @@ export function buildBouquetData(profile) {
   const stemsPerTulip = Math.floor(stemSolidTotal / tulipConfigs.length);
   const auraPerTulip = Math.floor(auraBudget / tulipConfigs.length);
 
-  // Scale slightly larger on sparser budgets so silhouettes remain lush & continuous
-  const densityScaleBoost = THREE.MathUtils.clamp(Math.sqrt(5400 / Math.max(2000, solidBudget)), 0.92, 1.32);
+  // Gentle adaptive scale boost on low tier so silhouettes stay cohesive
+  const densityScaleBoost = THREE.MathUtils.clamp(
+    Math.sqrt(5600 / Math.max(2600, solidBudget)),
+    0.92,
+    1.18
+  );
 
   for (let ti = 0; ti < tulipConfigs.length; ti += 1) {
     const cfg = tulipConfigs[ti];
-    const cosA = Math.cos(cfg.az);
-    const sinA = Math.sin(cfg.az);
+    const stemCurve = new THREE.CatmullRomCurve3([cfg.p0, cfg.p1, cfg.p2, cfg.p3]);
 
-    const waistAngle = cfg.az - 0.58;
-    const waistR = 0.11 + (ti % 3) * 0.028;
-
-    const p0 = new THREE.Vector3(
-      Math.cos(cfg.az - 1.15) * cfg.baseR,
-      cfg.baseY,
-      Math.sin(cfg.az - 1.15) * cfg.baseR
-    );
-    const p1 = new THREE.Vector3(
-      Math.cos(waistAngle) * waistR,
-      -1.06 + (rng() - 0.5) * 0.14,
-      Math.sin(waistAngle) * waistR
-    );
-    const p2 = new THREE.Vector3(
-      cosA * cfg.radius * 0.58,
-      -0.12 + cfg.headY * 0.25,
-      sinA * cfg.radius * 0.58
-    );
-    const p3 = new THREE.Vector3(
-      cosA * cfg.radius,
-      cfg.headY,
-      sinA * cfg.radius
-    );
-
-    const stemCurve = new THREE.CatmullRomCurve3([p0, p1, p2, p3]);
+    // Exact stem-to-blossom receptacle alignment
     const receptacle = stemCurve.getPoint(1.0);
     const stemTopTangent = stemCurve.getTangent(1.0).normalize();
     const blossomQuat = new THREE.Quaternion().setFromUnitVectors(upAxis, stemTopTangent);
-    const hueShift = (rng() - 0.5) * 0.028;
+    const hueShift = (ti - 1) * 0.012;
 
-    // --- 1. Stem cylindrical characters ---
-    const stemRadiusBase = 0.036;
-    const stemRadiusTop = 0.045;
-    for (let s = 0; s < stemsPerTulip; s += 1) {
-      const t = Math.pow(rng(), 0.94);
+    // --- 1. Continuous Staggered Helical Cylindrical Stems ---
+    const stemCols = 3;
+    const stemRings = Math.max(54, Math.round(stemsPerTulip / stemCols));
+    for (let ring = 0; ring < stemRings; ring += 1) {
+      const t = (ring + 0.35) / stemRings;
       const center = stemCurve.getPoint(t);
       const tang = stemCurve.getTangent(t).normalize();
 
       const helper = Math.abs(tang.y) < 0.9 ? upAxis : new THREE.Vector3(1, 0, 0);
       const binorm = new THREE.Vector3().crossVectors(tang, helper).normalize();
       const norm = new THREE.Vector3().crossVectors(binorm, tang).normalize();
+      const baseAngleOffset = (ring % 2) * (Math.PI / stemCols) + t * 1.6;
+      const r = THREE.MathUtils.lerp(0.026, 0.036, t);
 
-      const theta = rng() * Math.PI * 2;
-      const r = THREE.MathUtils.lerp(stemRadiusBase, stemRadiusTop, t) * (0.86 + rng() * 0.26);
-      const radialDir = norm.multiplyScalar(Math.cos(theta)).addScaledVector(binorm, Math.sin(theta)).normalize();
-      const pos = center.addScaledVector(radialDir, r);
+      for (let cIdx = 0; cIdx < stemCols; cIdx += 1) {
+        const theta = baseAngleOffset + (cIdx / stemCols) * Math.PI * 2 + (rng() - 0.5) * 0.12;
+        const radialDir = norm
+          .clone()
+          .multiplyScalar(Math.cos(theta))
+          .addScaledVector(binorm, Math.sin(theta))
+          .normalize();
+        const pos = center.clone().addScaledVector(radialDir, r);
 
-      tempColor.copy(cStemDark).lerp(cStemMid, 0.28 + 0.58 * t);
-      if (t > 0.72) {
-        tempColor.lerp(cStemTipBounce, ((t - 0.72) / 0.28) * 0.58);
+        tempColor.copy(cStemDark).lerp(cStemMid, 0.30 + 0.55 * t);
+        if (t > 0.62) {
+          tempColor.lerp(cStemUpper, ((t - 0.62) / 0.38) * 0.60);
+        }
+        tempColor.multiplyScalar(0.80 + 0.30 * rng());
+
+        const useMath = rng() < 0.16;
+        solidItems.push({
+          px: pos.x,
+          py: pos.y,
+          pz: pos.z,
+          nx: radialDir.x,
+          ny: radialDir.y,
+          nz: radialDir.z,
+          tx: tang.x,
+          ty: tang.y,
+          tz: tang.z,
+          cr: tempColor.r,
+          cg: tempColor.g,
+          cb: tempColor.b,
+          glyphIndex: pickGlyphIndex(useMath ? 2 : 1, rng),
+          scale: (0.052 + rng() * 0.012) * densityScaleBoost,
+          flowerId: cfg.id,
+          partType: 1.0,
+          delay: 0.06 + (1.0 - t) * 0.24,
+          seed: rng(),
+          scatterWeight: 0.30 + t * 0.35,
+          rimFactor: 0.16 + t * 0.18,
+        });
       }
-
-      const useMath = rng() < 0.22;
-      solidItems.push({
-        px: pos.x,
-        py: pos.y,
-        pz: pos.z,
-        nx: radialDir.x,
-        ny: radialDir.y,
-        nz: radialDir.z,
-        tx: tang.x,
-        ty: tang.y,
-        tz: tang.z,
-        cr: tempColor.r,
-        cg: tempColor.g,
-        cb: tempColor.b,
-        glyphIndex: pickGlyphIndex(useMath ? 2 : 1, rng),
-        scale: (0.056 + rng() * 0.024) * densityScaleBoost,
-        flowerId: cfg.id,
-        partType: 1.0,
-        delay: 0.06 + (1.0 - t) * 0.22 + rng() * 0.14,
-        seed: rng(),
-        scatterWeight: 0.26 + t * 0.34,
-        rimFactor: 0.18 + t * 0.22,
-      });
     }
 
-    // --- 2. Inner Stamens & 3-lobed Pistil ---
+    // --- 2. Structured Inner Stamens & 3-Lobed Pistil ---
     const stamenPts = sampleTulipStamens(
       { height: cfg.height, openness: cfg.openness },
       rng,
@@ -260,7 +264,9 @@ export function buildBouquetData(profile) {
       const wNorm = st.normal.clone().applyQuaternion(blossomQuat).normalize();
       const wTang = st.tangent.clone().applyQuaternion(blossomQuat).normalize();
 
-      tempColor.copy(st.isAnther ? cStamenCore : cStamenAnther);
+      tempColor.copy(st.isAnther ? cStamenTip : cStamenFilament);
+      tempColor.multiplyScalar(0.84 + 0.24 * rng());
+
       solidItems.push({
         px: wPos.x,
         py: wPos.y,
@@ -275,152 +281,17 @@ export function buildBouquetData(profile) {
         cg: tempColor.g,
         cb: tempColor.b,
         glyphIndex: pickGlyphIndex(st.isAnther ? 3 : 2, rng),
-        scale: (st.isAnther ? 0.068 + rng() * 0.022 : 0.056 + rng() * 0.018) * densityScaleBoost,
+        scale: (st.isAnther ? 0.046 + rng() * 0.010 : 0.038 + rng() * 0.008) * densityScaleBoost,
         flowerId: cfg.id,
         partType: 3.0,
-        delay: 0.26 + rng() * 0.22,
+        delay: 0.28 + rng() * 0.16,
         seed: rng(),
-        scatterWeight: 0.85 + rng() * 0.35,
-        rimFactor: st.isAnther ? 0.92 : 0.55,
+        scatterWeight: 0.88 + rng() * 0.28,
+        rimFactor: st.isAnther ? 0.85 : 0.45,
       });
-    }
 
-    // --- 3. Sculpted 6-Tepal Tulip Corolla (3 inner + 3 outer overlapping petals) ---
-    const rotBase = rng() * Math.PI * 2;
-    const petalsPerFlower = 6;
-    const ptsPerPetal = Math.floor(petalsPerTulip / petalsPerFlower);
-    const auraPerPetal = Math.floor(auraPerTulip / petalsPerFlower);
-
-    for (let pi = 0; pi < petalsPerFlower; pi += 1) {
-      const isOuter = pi % 2 === 1;
-      const whorlIdx = Math.floor(pi / 2);
-      const petalParams = {
-        baseAngle: rotBase + (whorlIdx / 3) * Math.PI * 2 + (isOuter ? Math.PI / 3 : 0),
-        height: cfg.height * (isOuter ? 0.98 + rng() * 0.05 : 1.02 + rng() * 0.04),
-        maxRadius: cfg.maxR * (0.94 + rng() * 0.10),
-        openness: cfg.openness * (isOuter ? 1.06 : 0.92),
-        isOuter,
-        twist: (rng() - 0.5) * 0.16,
-        wavePhase: rng() * Math.PI * 2,
-        waveAmp: 0.016 + rng() * 0.014,
-        cupDepth: isOuter ? 0.072 : 0.062,
-        widthScale: 0.97 + rng() * 0.08,
-      };
-
-      const nPts = pi === petalsPerFlower - 1 ? petalsPerTulip - ptsPerPetal * (petalsPerFlower - 1) : ptsPerPetal;
-      // Local per-petal Halton seed guarantees even coverage on every petal independently
-      const localBase = 11 + ti * 29 + pi * 13;
-
-      for (let k = 0; k < nPts; k += 1) {
-        const hIdx = localBase + k;
-        let uRaw = halton(hIdx, 2) * 2 - 1;
-        let vRaw = halton(hIdx, 3);
-        uRaw = THREE.MathUtils.clamp(uRaw + (rng() - 0.5) * 0.08, -1, 1);
-        vRaw = THREE.MathUtils.clamp(vRaw + (rng() - 0.5) * 0.06, 0.01, 0.998);
-
-        const rBias = rng();
-        let u = uRaw;
-        let v = vRaw;
-        if (rBias < 0.24) {
-          u = Math.sign(uRaw || 1) * (0.74 + Math.pow(rng(), 0.75) * 0.26);
-        } else if (rBias < 0.36) {
-          v = 0.72 + Math.pow(rng(), 0.78) * 0.28;
-        } else {
-          u = Math.sign(uRaw) * Math.pow(Math.abs(uRaw), 0.86);
-        }
-
-        const evalPt = evaluatePetalPoint(u, v, petalParams);
-        const wPos = evalPt.position.applyQuaternion(blossomQuat).add(receptacle);
-        const wNorm = evalPt.normal.applyQuaternion(blossomQuat).normalize();
-        const wTang = evalPt.tangent.applyQuaternion(blossomQuat).normalize();
-
-        const grad = THREE.MathUtils.clamp(
-          evalPt.vCoord * 0.78 + evalPt.edgeFactor * 0.30 + (isOuter ? 0.06 : -0.05),
-          0,
-          1
-        );
-        if (grad < 0.35) {
-          tempColor.copy(cDeepCrimson).lerp(cMidCrimson, grad / 0.35);
-        } else if (grad < 0.72) {
-          tempColor.copy(cMidCrimson).lerp(cRosePink, (grad - 0.35) / 0.37);
-        } else {
-          tempColor.copy(cRosePink).lerp(cSoftMagenta, (grad - 0.72) / 0.28);
-        }
-
-        const tipGlow = Math.pow(evalPt.vCoord, 2.5) * 0.36 + Math.pow(evalPt.edgeFactor, 3.0) * 0.28;
-        if (tipGlow > 0.06) {
-          tempColor.lerp(cBlushHighlight, Math.min(0.68, tipGlow));
-        }
-
-        tempColor.multiplyScalar(evalPt.cupOcclusion * (0.94 + rng() * 0.14));
-        if (hueShift !== 0) {
-          tempColor.offsetHSL(hueShift, 0.02, 0.0);
-        }
-
-        const edgePick = rng();
-        let band = 0;
-        if (evalPt.edgeFactor > 0.80 || evalPt.vCoord > 0.82) {
-          band = edgePick < 0.40 ? 2 : edgePick < 0.68 ? 3 : 0;
-        } else if (edgePick < 0.24) {
-          band = 2;
-        } else if (edgePick < 0.42) {
-          band = 1;
-        }
-
-        const isHeroGlyph = edgePick > 0.86;
-        const scale = (isHeroGlyph ? 0.076 + rng() * 0.029 : 0.056 + rng() * 0.032) * densityScaleBoost;
-
-        solidItems.push({
-          px: wPos.x,
-          py: wPos.y,
-          pz: wPos.z,
-          nx: wNorm.x,
-          ny: wNorm.y,
-          nz: wNorm.z,
-          tx: wTang.x,
-          ty: wTang.y,
-          tz: wTang.z,
-          cr: tempColor.r,
-          cg: tempColor.g,
-          cb: tempColor.b,
-          glyphIndex: pickGlyphIndex(band, rng),
-          scale,
-          flowerId: cfg.id,
-          partType: 0.0,
-          delay: 0.18 + cfg.id * 0.026 + evalPt.vCoord * 0.20 + rng() * 0.16,
-          seed: rng(),
-          scatterWeight: 0.72 + evalPt.vCoord * 0.46 + evalPt.edgeFactor * 0.25,
-          rimFactor: Math.max(evalPt.edgeFactor * 0.85, Math.pow(evalPt.vCoord, 2.0)),
-        });
-      }
-
-      // --- 4. Delicate Floating Rim Aura Glyphs (additive soft-magenta sublimation) ---
-      const nAura = pi === petalsPerFlower - 1 ? auraPerTulip - auraPerPetal * (petalsPerFlower - 1) : auraPerPetal;
-      for (let a = 0; a < nAura; a += 1) {
-        const pickTip = rng() < 0.45;
-        const u = pickTip
-          ? (rng() * 2 - 1) * 0.96
-          : (rng() < 0.5 ? -1 : 1) * (0.78 + rng() * 0.22);
-        const v = pickTip ? 0.72 + rng() * 0.28 : 0.18 + rng() * 0.82;
-
-        const evalPt = evaluatePetalPoint(u, v, petalParams);
-        const wPos = evalPt.position.applyQuaternion(blossomQuat).add(receptacle);
-        const wNorm = evalPt.normal.applyQuaternion(blossomQuat).normalize();
-        const wTang = evalPt.tangent.applyQuaternion(blossomQuat).normalize();
-
-        const driftDist = 0.015 + Math.pow(rng(), 1.35) * 0.080;
-        const upLift = 0.010 + rng() * 0.045;
-        wPos.addScaledVector(wNorm, driftDist * (0.55 + rng() * 0.65));
-        wPos.addScaledVector(wTang, upLift);
-        wPos.x += (rng() - 0.5) * 0.02;
-        wPos.z += (rng() - 0.5) * 0.02;
-
-        tempColor.copy(cSoftMagenta).lerp(cBlushHighlight, 0.28 + rng() * 0.58);
-        if (rng() < 0.22) {
-          tempColor.lerp(cRosePink, 0.55);
-        }
-
-        const band = rng() < 0.48 ? 3 : rng() < 0.82 ? 2 : 0;
+      // Subtle glow ONLY on brightest anther tips
+      if (st.isAnther && rng() < 0.45) {
         auraItems.push({
           px: wPos.x,
           py: wPos.y,
@@ -431,111 +302,332 @@ export function buildBouquetData(profile) {
           tx: wTang.x,
           ty: wTang.y,
           tz: wTang.z,
-          cr: tempColor.r,
-          cg: tempColor.g,
-          cb: tempColor.b,
-          glyphIndex: pickGlyphIndex(band, rng),
-          scale: (0.062 + rng() * 0.048) * densityScaleBoost,
+          cr: cPaleHighlight.r,
+          cg: cPaleHighlight.g,
+          cb: cPaleHighlight.b,
+          glyphIndex: pickGlyphIndex(3, rng),
+          scale: 0.052 * densityScaleBoost,
           flowerId: cfg.id,
           partType: 4.0,
-          delay: 0.36 + rng() * 0.36,
+          delay: 0.36 + rng() * 0.18,
           seed: rng(),
-          scatterWeight: 1.15 + rng() * 0.65,
+          scatterWeight: 1.05,
           rimFactor: 1.0,
         });
       }
     }
+
+    // --- 3. Sculpted 6-Tepal Tulip Corolla (Staggered Botanical Lattice + Contour Pass) ---
+    const rotBase = 0.22 + ti * 0.85;
+    const petalsPerFlower = 6;
+    const ptsPerPetal = Math.floor(petalsPerTulip / petalsPerFlower);
+    const auraPerPetal = Math.floor(auraPerTulip / petalsPerFlower);
+
+    for (let pi = 0; pi < petalsPerFlower; pi += 1) {
+      const isOuter = pi % 2 === 1;
+      const whorlIdx = Math.floor(pi / 2);
+      const petalParams = {
+        baseAngle: rotBase + (whorlIdx / 3) * Math.PI * 2 + (isOuter ? Math.PI / 3 : 0),
+        height: cfg.height * (isOuter ? 0.98 : 1.03),
+        maxRadius: cfg.maxR * (isOuter ? 1.02 : 0.90),
+        openness: cfg.openness * (isOuter ? 1.08 : 0.88),
+        isOuter,
+        twist: (rng() - 0.5) * 0.09,
+        wavePhase: rng() * Math.PI * 2,
+        waveAmp: 0.011 + rng() * 0.008,
+        cupDepth: isOuter ? 0.078 : 0.064,
+        widthScale: isOuter ? 1.0 : 0.96,
+      };
+
+      // Reserve ~22% of per-petal budget for a razor-defined curved edge contour pass
+      const contourPairs = Math.max(9, Math.floor((ptsPerPetal * 0.22) / 2));
+      const bodyBudget = Math.max(36, ptsPerPetal - contourPairs * 2);
+
+      // Compute row allocation along v ∈ [0.025, 0.985] proportional to local petal arc width
+      const rows = Math.max(14, Math.round(Math.sqrt(bodyBudget * 1.65)));
+      const rowWidths = [];
+      let widthSum = 0;
+      for (let rIdx = 0; rIdx < rows; rIdx += 1) {
+        const v = 0.025 + (rIdx / Math.max(1, rows - 1)) * 0.96;
+        const w = evaluatePetalHalfAngle(v, isOuter, petalParams.widthScale);
+        rowWidths.push(w);
+        widthSum += w;
+      }
+
+      const maxRowWidth = Math.max(...rowWidths);
+      const petalBodyStart = solidItems.length;
+
+      for (let rIdx = 0; rIdx < rows; rIdx += 1) {
+        const vBase = 0.025 + (rIdx / Math.max(1, rows - 1)) * 0.96;
+        const vStep = 0.96 / Math.max(1, rows - 1);
+        const wNorm = rowWidths[rIdx] / Math.max(0.01, widthSum);
+        const cols = Math.max(2, Math.round(wNorm * bodyBudget));
+        const brickShift = (rIdx % 2) * 0.5;
+        const bellyFactor = rowWidths[rIdx] / Math.max(0.01, maxRowWidth);
+
+        for (let cIdx = 0; cIdx < cols; cIdx += 1) {
+          const frac = (cIdx + 0.5 + (brickShift - 0.25) * 0.5 + (rng() - 0.5) * 0.28) / cols;
+          const u = THREE.MathUtils.clamp(frac * 1.88 - 0.94, -0.95, 0.95);
+          const v = THREE.MathUtils.clamp(vBase + (rng() - 0.5) * vStep * 0.28, 0.02, 0.985);
+
+          const evalPt = evaluatePetalPoint(u, v, petalParams);
+          const wPos = evalPt.position.applyQuaternion(blossomQuat).add(receptacle);
+          const wNormVec = evalPt.normal.applyQuaternion(blossomQuat).normalize();
+          const wTang = evalPt.tangent.applyQuaternion(blossomQuat).normalize();
+
+          // Delicate tonal gradient: velvety crimson -> deep rose -> soft luminous pink -> pale edge blush
+          const grad = THREE.MathUtils.clamp(
+            evalPt.vCoord * 0.72 + evalPt.edgeFactor * 0.24 + (isOuter ? 0.08 : -0.06),
+            0,
+            1
+          );
+          if (grad < 0.28) {
+            tempColor.copy(cDeepCrimson).lerp(cMidCrimson, grad / 0.28);
+          } else if (grad < 0.58) {
+            tempColor.copy(cMidCrimson).lerp(cDeepRose, (grad - 0.28) / 0.30);
+          } else if (grad < 0.84) {
+            tempColor.copy(cDeepRose).lerp(cLuminousPink, (grad - 0.58) / 0.26);
+          } else {
+            tempColor.copy(cLuminousPink).lerp(cSoftPink, (grad - 0.84) / 0.16);
+          }
+
+          // Subtle pale pink highlights along upper ridges & pointed crests (<= 0.55 weight)
+          const ridgeGlow =
+            Math.pow(evalPt.vCoord, 2.4) * 0.34 +
+            Math.pow(evalPt.edgeFactor, 2.8) * 0.20 +
+            Math.exp(-u * u * 12.0) * 0.10 * evalPt.vCoord;
+          if (ridgeGlow > 0.04) {
+            tempColor.lerp(cPaleHighlight, Math.min(0.52, ridgeGlow));
+          }
+
+          // Intentional luminance variation across glyphs (avoid flat uniform brightness)
+          const lumSeed = rng();
+          tempColor.multiplyScalar(evalPt.cupOcclusion * (0.72 + 0.36 * lumSeed));
+          if (hueShift !== 0) {
+            tempColor.offsetHSL(hueShift, 0.0, 0.0);
+          }
+
+          const bandRoll = rng();
+          let band = 0;
+          if (evalPt.vCoord > 0.82 && bandRoll < 0.36) band = 2;
+          else if (bandRoll < 0.20) band = 2;
+          else if (bandRoll < 0.34) band = 1;
+
+          // Controlled physical scales: smaller near base & tip, slightly fuller across mid-belly
+          const scale =
+            (0.042 + 0.016 * bellyFactor + rng() * 0.006) * densityScaleBoost;
+
+          solidItems.push({
+            px: wPos.x,
+            py: wPos.y,
+            pz: wPos.z,
+            nx: wNormVec.x,
+            ny: wNormVec.y,
+            nz: wNormVec.z,
+            tx: wTang.x,
+            ty: wTang.y,
+            tz: wTang.z,
+            cr: tempColor.r,
+            cg: tempColor.g,
+            cb: tempColor.b,
+            glyphIndex: pickGlyphIndex(band, rng),
+            scale,
+            flowerId: cfg.id,
+            partType: 0.0,
+            delay: 0.14 + ti * 0.08 + evalPt.vCoord * 0.22,
+            seed: rng(),
+            scatterWeight: 0.65 + evalPt.vCoord * 0.35 + evalPt.edgeFactor * 0.15,
+            rimFactor: Math.max(evalPt.edgeFactor * 0.72, Math.pow(evalPt.vCoord, 2.0)),
+          });
+        }
+      }
+
+      // Dedicated fine-glyph curved margin contour pass (u = ±0.97) for razor-sharp petal edges & tips
+      for (let cp = 0; cp < contourPairs; cp += 1) {
+        const v = 0.08 + (cp / Math.max(1, contourPairs - 1)) * 0.91;
+        for (let side = -1; side <= 1; side += 2) {
+          const u = cp === contourPairs - 1 && side === 1 ? 0.0 : side * 0.97;
+          const vc = cp === contourPairs - 1 && side === 1 ? 0.996 : v;
+          const evalPt = evaluatePetalPoint(u, vc, petalParams);
+          const wPos = evalPt.position.applyQuaternion(blossomQuat).add(receptacle);
+          const wNormVec = evalPt.normal.applyQuaternion(blossomQuat).normalize();
+          const wTang = evalPt.tangent.applyQuaternion(blossomQuat).normalize();
+
+          tempColor.copy(cDeepRose).lerp(cSoftPink, 0.32 + vc * 0.62);
+          tempColor.lerp(cPaleHighlight, Math.min(0.48, Math.pow(vc, 2.0) * 0.44));
+          tempColor.multiplyScalar(evalPt.cupOcclusion * (0.86 + 0.22 * rng()));
+
+          const band = rng() < 0.58 ? 3 : rng() < 0.85 ? 2 : 0;
+          solidItems.push({
+            px: wPos.x,
+            py: wPos.y,
+            pz: wPos.z,
+            nx: wNormVec.x,
+            ny: wNormVec.y,
+            nz: wNormVec.z,
+            tx: wTang.x,
+            ty: wTang.y,
+            tz: wTang.z,
+            cr: tempColor.r,
+            cg: tempColor.g,
+            cb: tempColor.b,
+            glyphIndex: pickGlyphIndex(band, rng),
+            scale: (0.038 + rng() * 0.010) * densityScaleBoost,
+            flowerId: cfg.id,
+            partType: 0.0,
+            delay: 0.20 + ti * 0.08 + vc * 0.24,
+            seed: rng(),
+            scatterWeight: 0.82 + vc * 0.32,
+            rimFactor: 0.95,
+          });
+        }
+      }
+
+      // Controlled cluster glow ONLY around brightest upper petal crests (0.008–0.038 offset)
+      const nAura = Math.max(8, auraPerPetal - 2);
+      for (let a = 0; a < nAura; a += 1) {
+        const u = (rng() * 2 - 1) * 0.82;
+        const v = 0.68 + rng() * 0.31;
+        const evalPt = evaluatePetalPoint(u, v, petalParams);
+        const wPos = evalPt.position.applyQuaternion(blossomQuat).add(receptacle);
+        const wNormVec = evalPt.normal.applyQuaternion(blossomQuat).normalize();
+        const wTang = evalPt.tangent.applyQuaternion(blossomQuat).normalize();
+
+        const driftDist = 0.008 + rng() * 0.030;
+        wPos.addScaledVector(wNormVec, driftDist);
+        wPos.addScaledVector(wTang, 0.004 + rng() * 0.016);
+
+        tempColor.copy(cSoftPink).lerp(cPaleHighlight, 0.32 + rng() * 0.42);
+        const band = rng() < 0.62 ? 3 : 2;
+        auraItems.push({
+          px: wPos.x,
+          py: wPos.y,
+          pz: wPos.z,
+          nx: wNormVec.x,
+          ny: wNormVec.y,
+          nz: wNormVec.z,
+          tx: wTang.x,
+          ty: wTang.y,
+          tz: wTang.z,
+          cr: tempColor.r,
+          cg: tempColor.g,
+          cb: tempColor.b,
+          glyphIndex: pickGlyphIndex(band, rng),
+          scale: (0.044 + rng() * 0.022) * densityScaleBoost,
+          flowerId: cfg.id,
+          partType: 4.0,
+          delay: 0.34 + ti * 0.08 + rng() * 0.22,
+          seed: rng(),
+          scatterWeight: 0.96 + rng() * 0.28,
+          rimFactor: 1.0,
+        });
+      }
+
+      // Silence unused lint check in case inspected later
+      void petalBodyStart;
+    }
   }
 
-  // --- 5. Broad Folded Clasping Tulip Leaves (8 sculptural leaves wrapping 360°) ---
-  const leafCount = profile.leafCount;
+  // --- 4. Five Long Sheathing Folded Botanical Leaves (Balanced 360° Arching Blades) ---
+  const leafConfigs = [
+    { az: 0.42, baseY: -1.78, midR: 0.48, peakY: -0.05, tipR: 0.72, tipY: 0.44, maxWidth: 0.20, foldDepth: 0.084 },
+    { az: 1.72, baseY: -1.68, midR: 0.56, peakY: -0.22, tipR: 0.86, tipY: 0.14, maxWidth: 0.22, foldDepth: 0.090 },
+    { az: 2.95, baseY: -1.82, midR: 0.44, peakY: 0.08, tipR: 0.68, tipY: 0.48, maxWidth: 0.19, foldDepth: 0.078 },
+    { az: 4.18, baseY: -1.62, midR: 0.54, peakY: -0.28, tipR: 0.84, tipY: -0.06, maxWidth: 0.21, foldDepth: 0.086 },
+    { az: 5.42, baseY: -1.74, midR: 0.50, peakY: -0.10, tipR: 0.78, tipY: 0.28, maxWidth: 0.20, foldDepth: 0.082 },
+  ];
+
+  const leafCount = Math.min(profile.leafCount, leafConfigs.length);
   const ptsPerLeaf = Math.floor(leafSolidTotal / leafCount);
 
   for (let li = 0; li < leafCount; li += 1) {
-    const az = (li / leafCount) * Math.PI * 2 + (rng() - 0.5) * 0.22;
-    const cosL = Math.cos(az);
-    const sinL = Math.sin(az);
-    const tierHigh = li % 2 === 0;
+    const lc = leafConfigs[li];
+    const bR = 0.085;
+    const lCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(lc.az) * bR, lc.baseY, Math.sin(lc.az) * bR),
+      new THREE.Vector3(
+        Math.cos(lc.az + 0.06) * (bR + lc.midR * 0.40),
+        THREE.MathUtils.lerp(lc.baseY, lc.peakY, 0.52),
+        Math.sin(lc.az + 0.06) * (bR + lc.midR * 0.40)
+      ),
+      new THREE.Vector3(
+        Math.cos(lc.az + 0.12) * lc.midR,
+        lc.peakY,
+        Math.sin(lc.az + 0.12) * lc.midR
+      ),
+      new THREE.Vector3(
+        Math.cos(lc.az + 0.16) * lc.tipR,
+        lc.tipY,
+        Math.sin(lc.az + 0.16) * lc.tipR
+      ),
+    ]);
 
-    const baseR = 0.08 + rng() * 0.06;
-    const midR = (tierHigh ? 0.46 : 0.62) + rng() * 0.14;
-    const tipR = (tierHigh ? 0.72 : 0.90) + rng() * 0.14;
-    const baseY = -1.62 + (rng() - 0.5) * 0.26;
-    const peakY = (tierHigh ? 0.28 : -0.18) + rng() * 0.28;
-    const tipY = peakY + (tierHigh ? 0.18 : -0.16) + (rng() - 0.5) * 0.12;
-
-    const l0 = new THREE.Vector3(cosL * baseR, baseY, sinL * baseR);
-    const l1 = new THREE.Vector3(
-      Math.cos(az + 0.08) * (baseR + midR * 0.42),
-      THREE.MathUtils.lerp(baseY, peakY, 0.48),
-      Math.sin(az + 0.08) * (baseR + midR * 0.42)
-    );
-    const l2 = new THREE.Vector3(
-      Math.cos(az + 0.16) * midR,
-      peakY,
-      Math.sin(az + 0.16) * midR
-    );
-    const l3 = new THREE.Vector3(
-      Math.cos(az + 0.22) * tipR,
-      tipY,
-      Math.sin(az + 0.22) * tipR
-    );
-
-    const spineCurve = new THREE.CatmullRomCurve3([l0, l1, l2, l3]);
     const leafParams = {
-      maxWidth: 0.22 + rng() * 0.065,
-      foldDepth: 0.085 + rng() * 0.032,
-      twist: (rng() - 0.5) * 0.42,
-      faceOffset: az,
+      maxWidth: lc.maxWidth,
+      foldDepth: lc.foldDepth,
+      twist: (li % 2 === 0 ? 1 : -1) * 0.24,
+      faceOffset: lc.az,
     };
 
-    const nPts = li === leafCount - 1 ? leafSolidTotal - ptsPerLeaf * (leafCount - 1) : ptsPerLeaf;
-    const localBase = 17 + li * 31;
+    const rows = Math.max(16, Math.round(Math.sqrt(ptsPerLeaf * 2.1)));
+    const widths = [];
+    let wTotal = 0;
+    for (let rIdx = 0; rIdx < rows; rIdx += 1) {
+      const v = 0.02 + (rIdx / Math.max(1, rows - 1)) * 0.96;
+      const w = evaluateLeafWidthFactor(v);
+      widths.push(w);
+      wTotal += w;
+    }
 
-    for (let k = 0; k < nPts; k += 1) {
-      const hIdx = localBase + k;
-      let u = halton(hIdx, 2) * 2 - 1;
-      let v = halton(hIdx, 3);
-      u = THREE.MathUtils.clamp(u + (rng() - 0.5) * 0.07, -1, 1);
-      v = THREE.MathUtils.clamp(v + (rng() - 0.5) * 0.06, 0.02, 0.99);
+    for (let rIdx = 0; rIdx < rows; rIdx += 1) {
+      const vBase = 0.02 + (rIdx / Math.max(1, rows - 1)) * 0.96;
+      const vStep = 0.96 / Math.max(1, rows - 1);
+      const cols = Math.max(1, Math.round((widths[rIdx] / Math.max(0.01, wTotal)) * ptsPerLeaf));
+      const brickShift = (rIdx % 2) * 0.5;
 
-      const bias = rng();
-      if (bias < 0.20) {
-        u = Math.sign(u || 1) * (0.78 + rng() * 0.22);
-      } else if (bias < 0.30) {
-        u *= 0.20;
+      for (let cIdx = 0; cIdx < cols; cIdx += 1) {
+        const frac =
+          cols === 1
+            ? 0.5
+            : (cIdx + 0.5 + (brickShift - 0.25) * 0.45 + (rng() - 0.5) * 0.22) / cols;
+        const u = THREE.MathUtils.clamp(frac * 1.94 - 0.97, -0.98, 0.98);
+        const v = THREE.MathUtils.clamp(vBase + (rng() - 0.5) * vStep * 0.26, 0.015, 0.988);
+
+        const pt = evaluateLeafPoint(u, v, lCurve, leafParams);
+        tempColor.copy(cLeafDark).lerp(cLeafDeep, 0.20 + pt.vCoord * 0.55);
+        tempColor.lerp(cLeafEmerald, 0.28 + pt.vCoord * 0.52);
+        // Restrained muted sage-emerald highlight along folded edges (<= 0.35 weight)
+        const edgeHi = Math.pow(pt.edgeFactor, 2.2) * 0.34;
+        if (edgeHi > 0.04) {
+          tempColor.lerp(cLeafSageEdge, Math.min(0.35, edgeHi));
+        }
+        // Subtle organic luminance variation across leaf glyphs
+        tempColor.multiplyScalar(0.72 + 0.36 * rng());
+
+        const band = pt.edgeFactor > 0.85 && rng() < 0.38 ? 3 : rng() < 0.68 ? 1 : 2;
+        solidItems.push({
+          px: pt.position.x,
+          py: pt.position.y,
+          pz: pt.position.z,
+          nx: pt.normal.x,
+          ny: pt.normal.y,
+          nz: pt.normal.z,
+          tx: pt.tangent.x,
+          ty: pt.tangent.y,
+          tz: pt.tangent.z,
+          cr: tempColor.r,
+          cg: tempColor.g,
+          cb: tempColor.b,
+          glyphIndex: pickGlyphIndex(band, rng),
+          scale: (0.044 + 0.012 * (1 - pt.edgeFactor * 0.35) + rng() * 0.008) * densityScaleBoost,
+          flowerId: li + 10,
+          partType: 2.0,
+          delay: 0.04 + pt.vCoord * 0.28,
+          seed: rng(),
+          scatterWeight: 0.45 + pt.vCoord * 0.40,
+          rimFactor: pt.edgeFactor * 0.55 + pt.vCoord * 0.25,
+        });
       }
-
-      const pt = evaluateLeafPoint(u, v, spineCurve, leafParams);
-      tempColor.copy(cLeafDark).lerp(cLeafMid, 0.26 + pt.vCoord * 0.56);
-      tempColor.lerp(cLeafEdge, Math.pow(pt.edgeFactor, 2.2) * 0.44);
-      if (pt.vCoord > 0.42) {
-        tempColor.lerp(cLeafRoseKiss, Math.pow((pt.vCoord - 0.42) / 0.58, 1.5) * 0.34);
-      }
-
-      const band = pt.edgeFactor > 0.84 && rng() < 0.45 ? 3 : rng() < 0.62 ? 1 : 2;
-      solidItems.push({
-        px: pt.position.x,
-        py: pt.position.y,
-        pz: pt.position.z,
-        nx: pt.normal.x,
-        ny: pt.normal.y,
-        nz: pt.normal.z,
-        tx: pt.tangent.x,
-        ty: pt.tangent.y,
-        tz: pt.tangent.z,
-        cr: tempColor.r,
-        cg: tempColor.g,
-        cb: tempColor.b,
-        glyphIndex: pickGlyphIndex(band, rng),
-        scale: (0.058 + rng() * 0.030) * densityScaleBoost,
-        flowerId: li + 10,
-        partType: 2.0,
-        delay: 0.04 + pt.vCoord * 0.28 + rng() * 0.16,
-        seed: rng(),
-        scatterWeight: 0.48 + pt.vCoord * 0.48 + pt.edgeFactor * 0.20,
-        rimFactor: pt.edgeFactor * 0.65 + pt.vCoord * 0.35,
-      });
     }
   }
 

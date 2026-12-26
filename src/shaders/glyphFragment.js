@@ -9,8 +9,9 @@ varying float vAlpha;
 
 void main() {
   float alpha = texture2D(uAtlas, vAtlasUv).a * vAlpha;
-  if (alpha < 0.18) discard;
-  gl_FragColor = vec4(vLitColor, 1.0);
+  if (alpha < 0.14) discard;
+  float edgeSmooth = smoothstep(0.14, 0.48, alpha);
+  gl_FragColor = vec4(vLitColor * edgeSmooth, 1.0);
 }
 `;
 
@@ -25,6 +26,6 @@ varying float vAlpha;
 
 void main() {
   float alpha = texture2D(uAtlas, vAtlasUv).a * vAlpha;
-  gl_FragColor = vec4(vLitColor, alpha);
+  gl_FragColor = vec4(vLitColor, alpha * 0.34);
 }
 `;

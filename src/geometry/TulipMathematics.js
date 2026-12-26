@@ -7,13 +7,19 @@ const _tu = new THREE.Vector3();
 const _tv = new THREE.Vector3();
 
 /**
- * Evaluates raw 3D position on a single tulip tepal in blossom-local space
- * (local +Y points from receptacle base toward petal apex).
- *
- * @param {number} u Lateral coordinate in [-1, 1] (margin to margin).
- * @param {number} v Longitudinal coordinate in [0, 1] (receptacle to tip).
- * @param {object} p Petal parameters.
- * @param {THREE.Vector3} out Target vector.
+ * Returns the angular half-width of a tulip tepal at normalized height v in [0, 1].
+ * Swells across the cupped belly around v ≈ 0.46 and tapers sharply to a pointed
+ * ogive apex so the 6 petal tips form unmistakable V-shaped tulip clefts.
+ */
+export function evaluatePetalHalfAngle(v, isOuter = true, widthScale = 1.0) {
+  const vc = Math.max(0, Math.min(1, v));
+  const widthCurve = Math.sin(Math.pow(vc, 0.76) * Math.PI) * (1.0 - 0.28 * Math.pow(vc, 3.2));
+  return (0.04 + (isOuter ? 0.66 : 0.60) * widthCurve) * widthScale;
+}
+
+/**
+ * Evaluates raw 3D position on a single sculpted tulip tepal in blossom-local space
+ * (local +Y points from calyx receptacle base toward pointed petal apex).
  */
 function evalPetalSurface(u, v, p, out) {
   const {
@@ -33,54 +39,57 @@ function evalPetalSurface(u, v, p, out) {
   const uc = Math.max(-1, Math.min(1, u));
   const absU = Math.abs(uc);
 
-  // Classic tulip goblet profile: tight stem neck -> full rounded belly -> gentle inward cup -> delicate flare
-  const neckRadius = 0.042;
-  const swell = Math.sin(Math.pow(vc, 0.72) * Math.PI * 0.90);
-  const belly = Math.pow(vc, 0.60) * Math.exp(-Math.pow((vc - 0.38) / 0.56, 2) * 0.68);
-  const upperCup = Math.pow(vc, 1.85);
-  const rimFlare = Math.pow(Math.max(0, (vc - 0.56) / 0.44), 2.15) * openness * (isOuter ? 0.52 : 0.30);
+  // Classic tulip S-curve wine-goblet profile:
+  // tight calyx neck -> rounded lower belly (v ≈ 0.36) -> poised inward cup (v ≈ 0.72) -> delicate tip reflex
+  const neckRadius = 0.036;
+  const gobletSwell = Math.sin(Math.pow(vc, 0.64) * Math.PI * 0.90);
+  const lowerBelly = Math.pow(vc, 0.50) * Math.exp(-Math.pow((vc - 0.34) / 0.48, 2) * 0.88);
+  const inwardCup = Math.pow(Math.max(0, (vc - 0.34) / 0.66), 1.45) * 0.16;
+  const tipReflex =
+    Math.pow(Math.max(0, (vc - 0.58) / 0.42), 1.75) *
+    openness *
+    (isOuter ? 0.62 : 0.38);
 
   let radius =
-    neckRadius * (1.0 - vc * 0.7) +
-    maxRadius * (swell * (0.58 + openness * 0.48) + belly * 0.32 - upperCup * (0.24 - openness * 0.28)) +
-    maxRadius * rimFlare;
+    neckRadius * Math.pow(1.0 - vc, 1.8) +
+    maxRadius * (0.58 * gobletSwell + 0.54 * lowerBelly - inwardCup + tipReflex);
 
-  // Outer whorl wraps cleanly around inner whorl for real imbricate depth
-  const layerOffset = (isOuter ? 0.036 : -0.008) * Math.sin(Math.min(1, vc * 1.15) * Math.PI * 0.62) + (isOuter ? 0.008 : 0.0);
-  radius += layerOffset;
+  // 3D layered whorl separation: outer tepals wrap cleanly outside inner tepals
+  const whorlOffset = isOuter
+    ? 0.038 * Math.sin(Math.min(1, vc * 1.1) * Math.PI * 0.72) + 0.012
+    : -0.010 * Math.sin(vc * Math.PI);
+  radius += whorlOffset;
 
-  // Ogive petal silhouette width taper: connects seamlessly at base, wide overlapping belly, sculpted tulip tip
-  const silhouetteWidth = Math.pow(Math.sin(Math.pow(vc, 0.68) * Math.PI), 0.52);
-  const baseHalfAngle = isOuter ? 0.68 : 0.63;
-  const halfAngle = (0.14 + baseHalfAngle * silhouetteWidth) * widthScale;
+  // Pointed ogive tepal width tapering cleanly at apex for sharp V-clefts
+  const halfAngle = evaluatePetalHalfAngle(vc, isOuter, widthScale);
 
-  // Transverse petal cupping so each tepal curves inward like a real spooned shell
-  const edgeCup = Math.pow(absU, 1.85) * cupDepth * (0.35 + 0.65 * Math.sin(vc * Math.PI));
-  radius -= edgeCup;
-
-  // Delicate center midrib ridge bulge and organic upper-edge undulation
-  const rib = Math.exp(-absU * absU * 14.0) * 0.018 * Math.sin(vc * Math.PI * 0.92);
-  const marginWave =
+  // Deep spooned transverse shell cupping + subtle central midrib ridge
+  const spoonCup = Math.pow(absU, 1.9) * cupDepth * (0.28 + 0.72 * Math.sin(vc * Math.PI));
+  const midrib = Math.exp(-absU * absU * 16.0) * 0.018 * Math.sin(vc * Math.PI * 0.92);
+  const edgeWave =
     waveAmp *
-    Math.pow(absU, 1.4) *
-    Math.pow(vc, 1.3) *
-    Math.sin(vc * 7.8 + wavePhase + uc * 2.2);
-  radius += rib + marginWave;
+    Math.pow(absU, 1.5) *
+    Math.sin(vc * Math.PI) *
+    Math.sin(vc * 7.2 + wavePhase + uc * 1.8);
+  radius = Math.max(0.018, radius - spoonCup + midrib + edgeWave);
 
-  // Gentle vertical spiral twist and tip recurve
-  const angle = baseAngle + uc * halfAngle + twist * Math.pow(vc, 1.3);
-  const tipDroop = Math.pow(Math.max(0, (vc - 0.72) / 0.28), 2.0) * openness * (isOuter ? 0.075 : 0.035);
+  // Subtle spiral twist + gentle tip curl
+  const angle = baseAngle + uc * halfAngle + twist * Math.pow(vc, 1.25);
+  const tipDroop =
+    Math.pow(Math.max(0, (vc - 0.78) / 0.22), 2.0) *
+    openness *
+    (isOuter ? 0.048 : 0.022);
   const y =
-    height * (vc * 0.94 + Math.sin(vc * Math.PI * 0.5) * 0.06) -
+    height * (vc * 0.95 + Math.sin(vc * Math.PI * 0.5) * 0.05) -
     tipDroop +
-    Math.pow(absU, 2.0) * Math.pow(vc, 0.8) * 0.012;
+    absU * absU * Math.sin(vc * Math.PI) * 0.008;
 
   out.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
   return out;
 }
 
 /**
- * Evaluates a point, outward normal, growth tangent, and shading cues on a tulip petal.
+ * Evaluates a point, outward normal, growth tangent, and 3D shading cues on a tulip petal.
  */
 export function evaluatePetalPoint(u, v, params) {
   const eps = 0.008;
@@ -100,23 +109,25 @@ export function evaluatePetalPoint(u, v, params) {
 
   const normal = new THREE.Vector3().crossVectors(_tv, _tu);
   if (normal.lengthSq() < 1e-10) {
-    normal.set(_p0.x, 0.2, _p0.z);
+    normal.set(_p0.x, 0.25, _p0.z);
   }
   normal.normalize();
 
-  // Guarantee outward normal points away from blossom central axis
-  const radialDot = normal.x * _p0.x + normal.z * _p0.z;
-  if (radialDot < 0) {
+  if (normal.x * _p0.x + normal.z * _p0.z < 0) {
     normal.negate();
   }
 
   const tangent = _tv.lengthSq() > 1e-10 ? _tv.clone().normalize() : new THREE.Vector3(0, 1, 0);
   const edgeFactor = Math.abs(u);
 
-  // Darker deep inside the lower inner cup for true sculptural depth
-  const verticalOpen = Math.pow(v, 0.82);
-  const innerShade = params.isOuter ? 1.0 : 0.78 + 0.22 * v;
-  const cupOcclusion = THREE.MathUtils.clamp((0.28 + 0.72 * verticalOpen) * innerShade + edgeFactor * 0.14, 0.22, 1.0);
+  // Sculptural ambient occlusion: velvety deep shadows inside the lower cup & inner whorl
+  const verticalOpen = Math.pow(v, 0.78);
+  const whorlShade = params.isOuter ? 1.0 : 0.74 + 0.26 * v;
+  const cupOcclusion = THREE.MathUtils.clamp(
+    (0.26 + 0.74 * verticalOpen) * whorlShade + edgeFactor * 0.14,
+    0.26,
+    1.0
+  );
 
   return {
     position: _p0.clone(),
@@ -129,51 +140,49 @@ export function evaluatePetalPoint(u, v, params) {
 }
 
 /**
- * Generates botanical stamens (central 3-lobed pistil + 6 filaments & anthers)
- * tucked inside a tulip cup in blossom-local space.
+ * Generates structured botanical stamens (3-lobed central pistil + 6 filaments & anthers)
+ * tucked deep inside the tulip cup in blossom-local space.
  */
 export function sampleTulipStamens(params, rng, count) {
   const results = [];
   const { height, openness } = params;
-  const pistilHeight = height * 0.36;
-  const pistilCount = Math.max(8, Math.floor(count * 0.30));
+  const pistilH = height * 0.34;
+  const pistilCount = Math.max(9, Math.floor(count * 0.28));
 
-  // Central 3-lobed pistil column
   for (let i = 0; i < pistilCount; i += 1) {
-    const t = rng();
-    const lobeAngle = (Math.floor(rng() * 3) / 3) * Math.PI * 2 + (rng() - 0.5) * 0.55;
-    const isStigma = t > 0.78;
-    const r = isStigma ? 0.022 + rng() * 0.032 : 0.014 + rng() * 0.015;
-    const y = height * 0.06 + t * pistilHeight;
+    const t = (i + 0.5) / pistilCount;
+    const lobeAngle = ((i % 3) / 3) * Math.PI * 2 + (rng() - 0.5) * 0.22;
+    const isStigma = t > 0.76;
+    const r = isStigma ? 0.020 + rng() * 0.018 : 0.012 + rng() * 0.006;
+    const y = height * 0.06 + t * pistilH;
     results.push({
       position: new THREE.Vector3(Math.cos(lobeAngle) * r, y, Math.sin(lobeAngle) * r),
-      normal: new THREE.Vector3(Math.cos(lobeAngle), isStigma ? 0.7 : 0.25, Math.sin(lobeAngle)).normalize(),
+      normal: new THREE.Vector3(Math.cos(lobeAngle), isStigma ? 0.72 : 0.22, Math.sin(lobeAngle)).normalize(),
       tangent: new THREE.Vector3(0, 1, 0),
       isAnther: isStigma,
     });
   }
 
-  // 6 filaments crowned with luminous anthers
-  const filamentTotal = count - pistilCount;
-  const perFilament = Math.max(4, Math.floor(filamentTotal / 6));
-  const spread = 0.075 + openness * 0.045;
+  const remaining = Math.max(6, count - pistilCount);
+  const perFilament = Math.max(3, Math.floor(remaining / 6));
+  const spread = 0.068 + openness * 0.04;
 
   for (let f = 0; f < 6; f += 1) {
-    const baseAngle = (f / 6) * Math.PI * 2 + 0.26 + (rng() - 0.5) * 0.08;
-    const filH = height * (0.28 + rng() * 0.07);
-    const nPts = f === 5 ? count - results.length : perFilament;
+    const baseAngle = (f / 6) * Math.PI * 2 + 0.26;
+    const filH = height * (0.29 + (f % 2) * 0.04);
+    const nPts = f === 5 ? Math.max(3, count - results.length) : perFilament;
 
     for (let i = 0; i < nPts; i += 1) {
-      const t = rng();
-      const isAnther = t > 0.62;
-      const radial =
-        0.022 + Math.pow(t, 0.85) * spread + (isAnther ? (rng() - 0.5) * 0.016 : (rng() - 0.5) * 0.008);
-      const jitterAngle = baseAngle + (rng() - 0.5) * (isAnther ? 0.16 : 0.06);
-      const y = height * 0.05 + t * filH;
+      const t = (i + 0.4 + (rng() - 0.5) * 0.16) / nPts;
+      const tc = THREE.MathUtils.clamp(t, 0.04, 0.98);
+      const isAnther = tc > 0.66;
+      const radial = 0.018 + Math.pow(tc, 0.85) * spread + (isAnther ? (rng() - 0.5) * 0.010 : 0);
+      const ang = baseAngle + (rng() - 0.5) * (isAnther ? 0.09 : 0.03);
+      const y = height * 0.06 + tc * filH;
       results.push({
-        position: new THREE.Vector3(Math.cos(jitterAngle) * radial, y, Math.sin(jitterAngle) * radial),
-        normal: new THREE.Vector3(Math.cos(jitterAngle), isAnther ? 0.45 : 0.2, Math.sin(jitterAngle)).normalize(),
-        tangent: new THREE.Vector3(Math.cos(baseAngle) * 0.25, 0.96, Math.sin(baseAngle) * 0.25).normalize(),
+        position: new THREE.Vector3(Math.cos(ang) * radial, y, Math.sin(ang) * radial),
+        normal: new THREE.Vector3(Math.cos(ang), isAnther ? 0.5 : 0.2, Math.sin(ang)).normalize(),
+        tangent: new THREE.Vector3(Math.cos(baseAngle) * 0.22, 0.97, Math.sin(baseAngle) * 0.22).normalize(),
         isAnther,
       });
     }
@@ -183,8 +192,18 @@ export function sampleTulipStamens(params, rng, count) {
 }
 
 /**
- * Evaluates a point, normal, and growth tangent on a broad lanceolate tulip leaf
- * with a realistic 3D V/U-trough fold along the central midrib.
+ * Returns normalized half-width profile for a sword-shaped (lanceolate) sheathing tulip leaf.
+ */
+export function evaluateLeafWidthFactor(v) {
+  const vc = Math.max(0.001, Math.min(0.999, v));
+  const body = Math.sin(Math.pow(vc, 0.54) * Math.PI);
+  const sheath = Math.pow(1.0 - vc, 2.2) * 0.22;
+  return Math.max(0.04, sheath + body * 0.94);
+}
+
+/**
+ * Evaluates a point, normal, and growth tangent on a broad, long, channelled tulip leaf
+ * with a pronounced 3D U/V-trough fold along the central vein.
  */
 export function evaluateLeafPoint(u, v, spineCurve, leafParams) {
   const { maxWidth, foldDepth, twist, faceOffset } = leafParams;
@@ -195,7 +214,6 @@ export function evaluateLeafPoint(u, v, spineCurve, leafParams) {
   const spinePos = spineCurve.getPoint(vc);
   const tangent = spineCurve.getTangent(vc).normalize();
 
-  // Construct stable side/outward frame around the arching leaf spine
   const radialOut = new THREE.Vector3(spinePos.x, 0, spinePos.z);
   if (radialOut.lengthSq() < 1e-5) {
     radialOut.set(Math.cos(faceOffset), 0, Math.sin(faceOffset));
@@ -210,37 +228,31 @@ export function evaluateLeafPoint(u, v, spineCurve, leafParams) {
     side.normalize();
   }
 
-  // Orthogonal outward normal facing away from bouquet center
   const outNormal = new THREE.Vector3().crossVectors(side, tangent).normalize();
   if (outNormal.dot(radialOut) < 0) {
     outNormal.negate();
   }
 
-  // Slight organic twist along leaf length
   const twistAngle = twist * (vc - 0.35);
   const ct = Math.cos(twistAngle);
   const st = Math.sin(twistAngle);
   const twistedSide = side.clone().multiplyScalar(ct).addScaledVector(outNormal, st).normalize();
   const twistedOut = outNormal.clone().multiplyScalar(ct).addScaledVector(side, -st).normalize();
 
-  // Broad clasping tulip leaf width profile tapering smoothly to a pointed tip
-  const widthProfile = Math.sin(Math.pow(vc, 0.56) * Math.PI);
-  const claspFlare = (1.0 - vc) * 0.22;
-  const halfWidth = maxWidth * (0.16 * claspFlare + widthProfile * 0.96);
+  const halfWidth = maxWidth * evaluateLeafWidthFactor(vc);
 
-  // V/U-trough fold curling edges slightly inward around the midrib
-  const foldOffset = Math.pow(absU, 1.45) * foldDepth * (0.45 + 0.55 * Math.sin(vc * Math.PI * 0.88));
-  const wave = Math.sin(vc * 6.5 + faceOffset) * 0.018 * absU * vc;
+  // Pronounced sculptural U/V trough fold hugging the central midrib
+  const foldOffset = Math.pow(absU, 1.55) * foldDepth * (0.40 + 0.60 * Math.sin(vc * Math.PI * 0.90));
+  const wave = Math.sin(vc * 5.8 + faceOffset) * 0.012 * absU * vc;
 
   const position = spinePos
     .clone()
     .addScaledVector(twistedSide, uc * halfWidth)
     .addScaledVector(twistedOut, -foldOffset + wave);
 
-  // Tilted normal across the folded trough so lighting distinguishes the two leaf halves
   const normal = twistedOut
     .clone()
-    .addScaledVector(twistedSide, Math.sign(uc) * Math.pow(absU, 0.55) * 0.52)
+    .addScaledVector(twistedSide, Math.sign(uc) * Math.pow(absU, 0.58) * 0.56)
     .normalize();
 
   return {

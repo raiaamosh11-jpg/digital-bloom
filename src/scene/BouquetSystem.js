@@ -20,12 +20,15 @@ function createInstancedGlyphMesh(dataset, basePlane, atlas, isAura) {
   geometry.setAttribute('aAnim', new THREE.InstancedBufferAttribute(dataset.aAnim, 4));
 
   geometry.instanceCount = dataset.count;
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.1, 0), 4.0);
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.05, 0), 4.5);
 
   const uniforms = {
     uAtlas: { value: atlas.texture },
     uGridSize: { value: atlas.gridSize },
+    uTime: { value: 0 },
     uReveal: { value: 0 },
+    uScatterPhase: { value: 0 },
+    uScatterOrigin: { value: new THREE.Vector3(0, 0.4, 0) },
     uIsAura: { value: isAura ? 1.0 : 0.0 },
   };
 
@@ -48,7 +51,7 @@ function createInstancedGlyphMesh(dataset, basePlane, atlas, isAura) {
 }
 
 /**
- * Manages the 2-draw-call GPU instanced typographic bouquet for pure 360° turntable rotation.
+ * Manages the 2-draw-call GPU instanced Phase 02 typographic tulip sculpture.
  */
 export class BouquetSystem {
   constructor(profile, atlas) {
@@ -76,14 +79,20 @@ export class BouquetSystem {
   }
 
   setDensityRatio(ratio) {
-    this.densityRatio = THREE.MathUtils.clamp(ratio, 0.4, 1.0);
+    this.densityRatio = THREE.MathUtils.clamp(ratio, 0.48, 1.0);
     this.solid.geometry.instanceCount = Math.floor(this.solid.maxCount * this.densityRatio);
     this.aura.geometry.instanceCount = Math.floor(this.aura.maxCount * this.densityRatio);
   }
 
-  setReveal(reveal) {
-    this.solid.uniforms.uReveal.value = reveal;
-    this.aura.uniforms.uReveal.value = reveal;
+  updateUniforms(state) {
+    const passes = [this.solid.uniforms, this.aura.uniforms];
+    for (let i = 0; i < passes.length; i += 1) {
+      const u = passes[i];
+      u.uTime.value = state.time;
+      u.uReveal.value = state.reveal;
+      u.uScatterPhase.value = state.scatterPhase;
+      u.uScatterOrigin.value.copy(state.scatterOrigin);
+    }
   }
 
   dispose() {

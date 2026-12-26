@@ -3,20 +3,21 @@ import { createGlyphAtlas } from '../atlas/GlyphAtlas.js';
 import { detectQualityProfile, GOVERNOR_CONFIG } from '../config/quality.js';
 import { TouchController } from '../interaction/TouchController.js';
 import { showWebGLFallback } from '../utils/webglFallback.js';
-import { AmbientDustSystem } from './AmbientDustSystem.js';
 import { BouquetSystem } from './BouquetSystem.js';
 
-const REVEAL_DELAY_SECONDS = 0.1;
-const REVEAL_DURATION_SECONDS = 1.4;
+const REVEAL_DELAY_SECONDS = 0.08;
+const REVEAL_DURATION_SECONDS = 1.8;
+const SCATTER_DURATION_SECONDS = 2.8;
 
-const TARGET_WIDTH = 2.55;
-const TARGET_HEIGHT = 4.95;
-const CAMERA_FOV = 40;
-const FIXED_POLAR = 0.15;
+// Balanced portrait framing (~80% height on Galaxy A16 with clean horizontal margins at 360px)
+const TARGET_WIDTH = 2.52;
+const TARGET_HEIGHT = 4.92;
+const CAMERA_FOV = 38;
 
 /**
- * Main scene orchestrator for Digital Bloom Phase 01 (Pure 360° Standalone Rotation).
- * Rotates bouquet.group around Y on a clean elevated turntable while keeping camera fixed.
+ * Main scene orchestrator for Digital Bloom Phase 02.
+ * Pure #000000 void, 2 GPU-instanced draw calls (zero background noise),
+ * living harmonic motion, multi-angle touch with settling inertia, and subtle tap scatter.
  */
 export class DigitalBloomExperience {
   constructor(canvas) {
@@ -28,7 +29,7 @@ export class DigitalBloomExperience {
     this.scene.background = new THREE.Color(0x000000);
 
     this.camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 40);
-    this.baseCameraDistance = 7.2;
+    this.baseCameraDistance = 7.4;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
@@ -43,16 +44,25 @@ export class DigitalBloomExperience {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.atlas = createGlyphAtlas(this.profile.atlasSize);
-
     this.bouquet = new BouquetSystem(this.profile, this.atlas);
-    this.dust = new AmbientDustSystem(this.profile.ambientDustCount, this.atlas);
-    this.scene.add(this.dust.mesh);
     this.scene.add(this.bouquet.group);
 
     this.elapsedTime = 0;
     this.revealProgress = 0;
+    this.scatterPhase = 0;
+    this.isScattering = false;
+    this.scatterOrigin = new THREE.Vector3(0, 0.35, 0);
 
-    this.controls = new TouchController(this.canvas);
+    this.uniformState = {
+      time: 0,
+      reveal: 0,
+      scatterPhase: 0,
+      scatterOrigin: this.scatterOrigin,
+    };
+
+    this.controls = new TouchController(this.canvas, this.camera, (hitPoint) => {
+      this.triggerScatter(hitPoint);
+    });
 
     this.govTimeAcc = 0;
     this.govFrameCount = 0;
@@ -81,6 +91,13 @@ export class DigitalBloomExperience {
     this._startLoop();
   }
 
+  triggerScatter(origin) {
+    if (this.revealProgress < 0.45) return;
+    this.isScattering = true;
+    this.scatterPhase = 0;
+    this.scatterOrigin.copy(origin);
+  }
+
   _onResize() {
     const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
@@ -96,12 +113,22 @@ export class DigitalBloomExperience {
     this.baseCameraDistance = Math.max(distForHeight, distForWidth);
 
     this.renderer.setSize(width, height, false);
+    this.controls.setViewportRect(this.canvas.getBoundingClientRect());
+    this._updateCameraPosition();
+  }
+
+  _updateCameraPosition() {
+    const dist = this.baseCameraDistance * this.controls.zoomScale;
+    const polar = this.controls.polar;
+    const az = this.controls.azimuth;
+    const cosP = Math.cos(polar);
+
     this.camera.position.set(
-      0,
-      Math.sin(FIXED_POLAR) * this.baseCameraDistance + 0.08,
-      Math.cos(FIXED_POLAR) * this.baseCameraDistance
+      Math.sin(az) * cosP * dist,
+      Math.sin(polar) * dist + 0.04,
+      Math.cos(az) * cosP * dist
     );
-    this.camera.lookAt(0, 0.04, 0);
+    this.camera.lookAt(0, 0.02, 0);
   }
 
   _onVisibilityChange() {
@@ -169,15 +196,18 @@ export class DigitalBloomExperience {
 
   _publishStats() {
     window.__DIGITAL_BLOOM_STATS__ = {
+      phase: 2,
       fps: this.currentFps,
       tier: this.profile.tier,
       dpr: Number(this.currentDpr.toFixed(2)),
       solidGlyphs: this.bouquet.solidCount,
       auraGlyphs: this.bouquet.auraCount,
-      ambientGlyphs: this.dust.count,
       governorStage: this.governorStage,
       reveal: Number(this.revealProgress.toFixed(3)),
+      scatterProgress: Number(this.scatterPhase.toFixed(3)),
       azimuth: Number(this.controls.azimuth.toFixed(3)),
+      polar: Number(this.controls.polar.toFixed(3)),
+      zoom: Number(this.controls.zoomScale.toFixed(3)),
       webgl: this.renderer.capabilities.isWebGL2 ? 'webgl2' : 'webgl1',
     };
   }
@@ -218,12 +248,24 @@ export class DigitalBloomExperience {
       this.revealProgress = linearT * linearT * (3 - 2 * linearT);
     }
 
-    this.controls.update(dt);
-    this.bouquet.group.rotation.y = this.controls.azimuth;
-    this.dust.mesh.rotation.y = this.controls.azimuth * 0.45;
+    if (this.isScattering) {
+      this.scatterPhase += dt / SCATTER_DURATION_SECONDS;
+      if (this.scatterPhase >= 1) {
+        this.scatterPhase = 0;
+        this.isScattering = false;
+      }
+    }
 
-    this.bouquet.setReveal(this.revealProgress);
-    this.dust.setReveal(this.revealProgress);
+    // Subtle whole-bouquet floating breath in infinite black space
+    this.bouquet.group.position.y = Math.sin(this.elapsedTime * 0.52) * 0.028;
+
+    this.controls.update(dt);
+    this._updateCameraPosition();
+
+    this.uniformState.time = this.elapsedTime;
+    this.uniformState.reveal = this.revealProgress;
+    this.uniformState.scatterPhase = this.scatterPhase;
+    this.bouquet.updateUniforms(this.uniformState);
 
     this.renderer.render(this.scene, this.camera);
 
@@ -244,7 +286,6 @@ export class DigitalBloomExperience {
     this.canvas.removeEventListener('webglcontextrestored', this._onContextRestored);
     this.controls.dispose();
     this.bouquet.dispose();
-    this.dust.dispose();
     this.atlas.dispose();
     this.renderer.dispose();
   }
