@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="Digital Bloom — an experimental interactive 3D typographic tulip sculpture rendered in pure black space."
+    />
+    <title>DIGITAL BLOOM</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #000000;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="app" aria-label="Digital Bloom 3D Typographic Tulip Sculpture">
+      <h1 class="sr-only">Digital Bloom</h1>
+      <canvas id="bloom-canvas" aria-hidden="true"></canvas>
+      <div id="webgl-fallback" class="fallback" hidden>
+        <pre class="fallback-glyphs" aria-hidden="true">      .  *  .
+    (  o  u  )
+   (  a  v  w  )
+    \  n  m  /
+     \  s  /
+       |i|
+    /  |l|  \
+   (   |t|   )
+    \  |f|  /
+       | |</pre>
+        <p class="fallback-note">WebGL is unavailable on this device.</p>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
