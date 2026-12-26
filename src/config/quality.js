@@ -9,8 +9,9 @@ const PROFILES = {
     maxDpr: 1.0,
     tulipCount: 3,
     leafCount: 5,
+    butterflyCount: 3,
     solidGlyphBudget: 4400,
-    auraGlyphBudget: 320,
+    auraGlyphBudget: 620,
     atlasSize: 512,
   },
   mobile: {
@@ -18,8 +19,9 @@ const PROFILES = {
     maxDpr: 1.4,
     tulipCount: 3,
     leafCount: 5,
+    butterflyCount: 3,
     solidGlyphBudget: 5600,
-    auraGlyphBudget: 420,
+    auraGlyphBudget: 900,
     atlasSize: 512,
   },
   high: {
@@ -27,8 +29,9 @@ const PROFILES = {
     maxDpr: 1.6,
     tulipCount: 3,
     leafCount: 5,
+    butterflyCount: 3,
     solidGlyphBudget: 7400,
-    auraGlyphBudget: 520,
+    auraGlyphBudget: 1150,
     atlasSize: 512,
   },
 };

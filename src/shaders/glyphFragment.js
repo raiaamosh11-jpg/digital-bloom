@@ -25,7 +25,8 @@ varying vec3 vLitColor;
 varying float vAlpha;
 
 void main() {
-  float alpha = texture2D(uAtlas, vAtlasUv).a * vAlpha;
-  gl_FragColor = vec4(vLitColor, alpha * 0.34);
+  vec4 tex = texture2D(uAtlas, vAtlasUv);
+  float halo = tex.r * 0.26 + tex.a * 0.12;
+  gl_FragColor = vec4(vLitColor, halo * vAlpha);
 }
 `;

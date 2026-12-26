@@ -483,22 +483,26 @@ export function buildBouquetData(profile) {
         }
       }
 
-      // Controlled cluster glow ONLY around brightest upper petal crests (0.008–0.038 offset)
-      const nAura = Math.max(8, auraPerPetal - 2);
+      // Cohesive ~10% soft optical aura enveloping the tulip corolla (82% of aura budget)
+      const nAura = Math.max(12, Math.floor((auraPerPetal * 0.82)));
       for (let a = 0; a < nAura; a += 1) {
-        const u = (rng() * 2 - 1) * 0.82;
-        const v = 0.68 + rng() * 0.31;
+        const u = (rng() * 2 - 1) * 0.90;
+        const v = 0.16 + Math.pow(rng(), 0.78) * 0.83;
         const evalPt = evaluatePetalPoint(u, v, petalParams);
         const wPos = evalPt.position.applyQuaternion(blossomQuat).add(receptacle);
         const wNormVec = evalPt.normal.applyQuaternion(blossomQuat).normalize();
         const wTang = evalPt.tangent.applyQuaternion(blossomQuat).normalize();
 
-        const driftDist = 0.008 + rng() * 0.030;
+        const driftDist = 0.014 + rng() * 0.042;
         wPos.addScaledVector(wNormVec, driftDist);
-        wPos.addScaledVector(wTang, 0.004 + rng() * 0.016);
+        wPos.addScaledVector(wTang, 0.006 + rng() * 0.018);
 
-        tempColor.copy(cSoftPink).lerp(cPaleHighlight, 0.32 + rng() * 0.42);
-        const band = rng() < 0.62 ? 3 : 2;
+        tempColor.copy(cLuminousPink).lerp(cSoftPink, 0.28 + v * 0.55);
+        if (v > 0.60) {
+          tempColor.lerp(cPaleHighlight, (v - 0.60) * 1.0);
+        }
+        tempColor.multiplyScalar(0.76 + 0.30 * evalPt.cupOcclusion);
+        const band = rng() < 0.52 ? 0 : rng() < 0.82 ? 2 : 3;
         auraItems.push({
           px: wPos.x,
           py: wPos.y,
@@ -513,12 +517,12 @@ export function buildBouquetData(profile) {
           cg: tempColor.g,
           cb: tempColor.b,
           glyphIndex: pickGlyphIndex(band, rng),
-          scale: (0.044 + rng() * 0.022) * densityScaleBoost,
+          scale: (0.132 + rng() * 0.068) * densityScaleBoost,
           flowerId: cfg.id,
           partType: 4.0,
-          delay: 0.34 + ti * 0.08 + rng() * 0.22,
+          delay: 0.26 + ti * 0.08 + rng() * 0.22,
           seed: rng(),
-          scatterWeight: 0.96 + rng() * 0.28,
+          scatterWeight: 0.90 + rng() * 0.25,
           rimFactor: 1.0,
         });
       }
@@ -628,6 +632,38 @@ export function buildBouquetData(profile) {
           rimFactor: pt.edgeFactor * 0.55 + pt.vCoord * 0.25,
         });
       }
+    }
+
+    // Subtle muted-emerald aura (~18% of aura budget) along arched leaf crests & upper bends
+    const leafAuraCount = Math.max(10, Math.floor((auraBudget * 0.18) / leafCount));
+    for (let la = 0; la < leafAuraCount; la += 1) {
+      const u = (rng() * 2 - 1) * 0.85;
+      const v = 0.42 + rng() * 0.55;
+      const pt = evaluateLeafPoint(u, v, lCurve, leafParams);
+      tempColor.copy(cLeafEmerald).lerp(cLeafSageEdge, 0.35 + rng() * 0.45);
+      tempColor.multiplyScalar(0.55);
+      auraItems.push({
+        px: pt.position.x + pt.normal.x * 0.014,
+        py: pt.position.y + pt.normal.y * 0.014,
+        pz: pt.position.z + pt.normal.z * 0.014,
+        nx: pt.normal.x,
+        ny: pt.normal.y,
+        nz: pt.normal.z,
+        tx: pt.tangent.x,
+        ty: pt.tangent.y,
+        tz: pt.tangent.z,
+        cr: tempColor.r,
+        cg: tempColor.g,
+        cb: tempColor.b,
+        glyphIndex: pickGlyphIndex(rng() < 0.6 ? 1 : 3, rng),
+        scale: (0.082 + rng() * 0.042) * densityScaleBoost,
+        flowerId: li + 10,
+        partType: 4.0,
+        delay: 0.18 + pt.vCoord * 0.24,
+        seed: rng(),
+        scatterWeight: 0.55 + pt.vCoord * 0.25,
+        rimFactor: 0.6,
+      });
     }
   }
 

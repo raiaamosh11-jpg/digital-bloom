@@ -4,6 +4,7 @@ import { detectQualityProfile, GOVERNOR_CONFIG } from '../config/quality.js';
 import { TouchController } from '../interaction/TouchController.js';
 import { showWebGLFallback } from '../utils/webglFallback.js';
 import { BouquetSystem } from './BouquetSystem.js';
+import { ButterflySystem } from './ButterflySystem.js';
 
 const REVEAL_DELAY_SECONDS = 0.08;
 const REVEAL_DURATION_SECONDS = 1.8;
@@ -16,8 +17,8 @@ const CAMERA_FOV = 38;
 
 /**
  * Main scene orchestrator for Digital Bloom Phase 02.
- * Pure #000000 void, 2 GPU-instanced draw calls (zero background noise),
- * living harmonic motion, multi-angle touch with settling inertia, and subtle tap scatter.
+ * Pure #000000 void, 4 GPU-instanced draw calls (tulip bouquet + 3 character butterflies),
+ * ~10% soft optical aura, living harmonic motion, multi-angle touch, and subtle tap scatter.
  */
 export class DigitalBloomExperience {
   constructor(canvas) {
@@ -45,7 +46,9 @@ export class DigitalBloomExperience {
 
     this.atlas = createGlyphAtlas(this.profile.atlasSize);
     this.bouquet = new BouquetSystem(this.profile, this.atlas);
+    this.butterflies = new ButterflySystem(this.profile, this.atlas);
     this.scene.add(this.bouquet.group);
+    this.scene.add(this.butterflies.group);
 
     this.elapsedTime = 0;
     this.revealProgress = 0;
@@ -183,6 +186,7 @@ export class DigitalBloomExperience {
       } else if (this.governorStage <= 1 && this.bouquet.densityRatio > GOVERNOR_CONFIG.stage2Density) {
         this.governorStage = 2;
         this.bouquet.setDensityRatio(GOVERNOR_CONFIG.stage2Density);
+        this.butterflies.setDensityRatio(0.8);
       } else if (
         avgFps < GOVERNOR_CONFIG.criticalFps &&
         this.governorStage <= 2 &&
@@ -190,6 +194,7 @@ export class DigitalBloomExperience {
       ) {
         this.governorStage = 3;
         this.bouquet.setDensityRatio(GOVERNOR_CONFIG.stage3Density);
+        this.butterflies.setDensityRatio(0.65);
       }
     }
   }
@@ -202,6 +207,7 @@ export class DigitalBloomExperience {
       dpr: Number(this.currentDpr.toFixed(2)),
       solidGlyphs: this.bouquet.solidCount,
       auraGlyphs: this.bouquet.auraCount,
+      butterflyGlyphs: this.butterflies.totalGlyphs,
       governorStage: this.governorStage,
       reveal: Number(this.revealProgress.toFixed(3)),
       scatterProgress: Number(this.scatterPhase.toFixed(3)),
@@ -256,8 +262,10 @@ export class DigitalBloomExperience {
       }
     }
 
-    // Subtle whole-bouquet floating breath in infinite black space
-    this.bouquet.group.position.y = Math.sin(this.elapsedTime * 0.52) * 0.028;
+    // Subtle whole-sculpture floating breath in infinite black space
+    const floatY = Math.sin(this.elapsedTime * 0.52) * 0.028;
+    this.bouquet.group.position.y = floatY;
+    this.butterflies.group.position.y = floatY;
 
     this.controls.update(dt);
     this._updateCameraPosition();
@@ -266,6 +274,7 @@ export class DigitalBloomExperience {
     this.uniformState.reveal = this.revealProgress;
     this.uniformState.scatterPhase = this.scatterPhase;
     this.bouquet.updateUniforms(this.uniformState);
+    this.butterflies.update(this.uniformState);
 
     this.renderer.render(this.scene, this.camera);
 
@@ -286,6 +295,7 @@ export class DigitalBloomExperience {
     this.canvas.removeEventListener('webglcontextrestored', this._onContextRestored);
     this.controls.dispose();
     this.bouquet.dispose();
+    this.butterflies.dispose();
     this.atlas.dispose();
     this.renderer.dispose();
   }
